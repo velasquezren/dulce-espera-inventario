@@ -1,7 +1,13 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
-import { cambiarEstadoPedido, crearPedido, folioDe, obtenerPedidos } from '../api/pedidos';
+import {
+  cambiarEstadoPedido,
+  crearPedido,
+  editarLineasPedido,
+  folioDe,
+  obtenerPedidos,
+} from '../api/pedidos';
 import { ErrorRed } from '../api/cliente';
 import { CLAVES } from '../almacenamiento';
 import { nuevoPendiente, type PedidoEnCola } from '../cola';
@@ -21,6 +27,7 @@ interface Valor {
   enCola: number;
   recargar: () => Promise<void>;
   enviar: (solicitante: string, lineas: LineaNueva[], motivo?: string) => Promise<{ diferido: boolean }>;
+  corregir: (pedidoId: string, lineas: LineaNueva[], motivo?: string) => Promise<void>;
   cambiarEstado: (id: string, estado: EstadoPedido) => Promise<void>;
 }
 
@@ -93,6 +100,14 @@ export function PedidosProvider({ children }: { children: React.ReactNode }) {
     [cola, pedidos, construirOptimista, enLinea, establecer, guardarCola, refrescar],
   );
 
+  const corregir = useCallback<Valor['corregir']>(
+    async (pedidoId, lineas, motivo) => {
+      await editarLineasPedido(pedidoId, lineas, motivo);
+      await refrescar();
+    },
+    [refrescar],
+  );
+
   const cambiarEstado = useCallback<Valor['cambiarEstado']>(
     async (id, siguienteEstado) => {
       const previos = pedidos;
@@ -143,8 +158,8 @@ export function PedidosProvider({ children }: { children: React.ReactNode }) {
   const estado: Estado = pedidos.length > 0 ? 'listo' : cargando ? 'cargando' : error ? 'error' : 'listo';
 
   const valor = useMemo<Valor>(
-    () => ({ pedidos, estado, error, enCola: cola.length, recargar: refrescar, enviar, cambiarEstado }),
-    [pedidos, estado, error, cola.length, refrescar, enviar, cambiarEstado],
+    () => ({ pedidos, estado, error, enCola: cola.length, recargar: refrescar, enviar, corregir, cambiarEstado }),
+    [pedidos, estado, error, cola.length, refrescar, enviar, corregir, cambiarEstado],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

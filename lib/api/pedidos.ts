@@ -73,6 +73,21 @@ export async function crearPedido(
   });
 }
 
+/** Reemplaza las lineas de un pedido que todavia no se aprobo. */
+export async function editarLineasPedido(
+  id: string,
+  lineas: LineaNueva[],
+  motivo?: string,
+): Promise<void> {
+  await pedir(`/pedidos/${id}/lineas`, {
+    metodo: 'PUT',
+    cuerpo: {
+      lineas: lineas.map((l) => ({ insumo_id_publico: l.insumoId, cantidad: l.cantidad })),
+      motivo: motivo?.trim() || null,
+    },
+  });
+}
+
 export async function cambiarEstadoPedido(id: string, estado: EstadoPedido): Promise<void> {
   await pedir('/pedidos/actualizar-estado', {
     metodo: 'PATCH',

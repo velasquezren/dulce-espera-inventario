@@ -1,16 +1,18 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ClipboardList, RotateCw, X } from 'lucide-react';
+import { ClipboardList, Pencil, RotateCw, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { Boton } from '@/components/ui/boton';
 import { Chip } from '@/components/ui/filtros';
 import { Confirmacion } from '@/components/ui/dialogo';
 import { AvisoError, Esqueleto, Vacio } from '@/components/ui/estados';
 import { EncabezadoPagina } from '@/components/ui/superficie';
 import { useAvisos } from '@/components/ui/avisos';
-import { sePuedeCancelar } from '@/lib/domain/estados';
+import { sePuedeCancelar, sePuedeEditar } from '@/lib/domain/estados';
 import { formatoFecha } from '@/lib/formato';
 import type { Pedido } from '@/lib/domain/tipos';
+import { useCuaderno } from '@/lib/hooks/use-cuaderno';
 import { usePedidos } from '@/lib/hooks/use-pedidos';
 import { TarjetaPedido } from './tarjeta-pedido';
 import { CompartirHoja } from './compartir-hoja';
@@ -18,7 +20,9 @@ import { CompartirHoja } from './compartir-hoja';
 type Filtro = 'todos' | 'enCurso' | 'entregados';
 
 export function VistaSolicitudes() {
+  const router = useRouter();
   const { avisar } = useAvisos();
+  const { iniciarEdicion } = useCuaderno();
   const { pedidos, estado, error, recargar, cambiarEstado } = usePedidos();
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [actualizando, setActualizando] = useState(false);
@@ -122,6 +126,20 @@ export function VistaSolicitudes() {
                 pedido.enCola ? undefined : (
                   <>
                     <CompartirHoja pedido={pedido} />
+                    {sePuedeEditar(pedido.estado) && (
+                      <Boton
+                        variante="secundario"
+                        tamano="lg"
+                        ancho
+                        onClick={() => {
+                          iniciarEdicion(pedido);
+                          router.push('/cuaderno');
+                        }}
+                      >
+                        <Pencil className="size-5" aria-hidden />
+                        Corregir este pedido
+                      </Boton>
+                    )}
                     {sePuedeCancelar(pedido.estado) && (
                       <Boton
                         variante="secundario"

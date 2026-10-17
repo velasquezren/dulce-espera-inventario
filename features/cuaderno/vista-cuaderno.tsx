@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search } from 'lucide-react';
+import { Pencil, Search, X } from 'lucide-react';
 import { Boton } from '@/components/ui/boton';
 import { Buscador } from '@/components/ui/buscador';
 import { Chip } from '@/components/ui/filtros';
@@ -40,15 +40,31 @@ export function VistaCuaderno() {
   const { avisar } = useAvisos();
   const { sesion } = useSesion();
   const { insumos, porId, estado, error, recargar } = useCatalogo();
-  const { anotaciones, cantidades, total, fijar, quitar, vaciar } = useCuaderno();
-  const { pedidos, enviar } = usePedidos();
+  const { anotaciones, cantidades, total, edicion, fijar, quitar, vaciar, salirEdicion } = useCuaderno();
+  const { pedidos, enviar, corregir } = usePedidos();
 
   const [pestana, setPestana] = useState<Pestana>('buscar');
   const [busqueda, setBusqueda] = useState('');
   const [canalElegido, setCanalActivo] = useState<FiltroCanal | null>(null);
   const [paginacion, setPaginacion] = useState({ firma: '', visibles: PAGINA });
-  const [motivo, setMotivo] = useState('');
+  const [motivoEscrito, setMotivoEscrito] = useState<{ clave: string; texto: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
+
+  /**
+   * El motivo acompaña a la lista activa: al entrar a corregir aparece el que
+   * ya tenía el pedido, y al salir vuelve el del borrador, sin efectos.
+   */
+  const claveMotivo = edicion?.pedidoId ?? 'borrador';
+  const motivo = motivoEscrito?.clave === claveMotivo ? motivoEscrito.texto : (edicion?.motivo ?? '');
+  const escribirMotivo = useCallback(
+    (texto: string) => setMotivoEscrito({ clave: claveMotivo, texto }),
+    [claveMotivo],
+  );
+
+  const salirDeEdicion = useCallback(() => {
+    salirEdicion();
+    setMotivoEscrito(null);
+  }, [salirEdicion]);
 
   const consulta = useDeferredValue(busqueda);
   const centinela = useRef<HTMLDivElement>(null);
@@ -147,32 +163,57 @@ export function VistaCuaderno() {
 
   const mandar = useCallback(async () => {
     if (!sesion || anotaciones.length === 0) return;
+    const lineas = anotaciones.map((a) => ({ insumoId: a.insumoId, cantidad: a.cantidad }));
     setEnviando(true);
     try {
-      const { diferido } = await enviar(
-        sesion.nombre,
-        anotaciones.map((a) => ({ insumoId: a.insumoId, cantidad: a.cantidad })),
-        motivo,
-      );
-      vaciar();
-      setMotivo('');
-      avisar(
-        diferido ? 'Sin internet: el pedido se guardó y se manda solo.' : 'Listo, el pedido ya se mandó.',
-        diferido ? 'info' : 'exito',
-      );
+      if (edicion) {
+        await corregir(edicion.pedidoId, lineas, motivo);
+        salirDeEdicion();
+        avisar('Listo, el pedido quedó corregido.');
+      } else {
+        const { diferido } = await enviar(sesion.nombre, lineas, motivo);
+        vaciar();
+        setMotivoEscrito(null);
+        avisar(
+          diferido ? 'Sin internet: el pedido se guardó y se manda solo.' : 'Listo, el pedido ya se mandó.',
+          diferido ? 'info' : 'exito',
+        );
+      }
       router.push('/solicitudes');
-    } catch {
-      avisar('No se pudo mandar el pedido. Intenta otra vez.', 'error');
+    } catch (fallo) {
+      // El servidor avisa con sus palabras si el pedido ya se aprobó mientras tanto.
+      const mensaje = fallo instanceof Error && fallo.message ? fallo.message : null;
+      avisar(mensaje ?? (edicion ? 'No se pudo guardar el cambio.' : 'No se pudo mandar el pedido.'), 'error');
     } finally {
       setEnviando(false);
     }
-  }, [anotaciones, avisar, enviar, motivo, router, sesion, vaciar]);
+  }, [anotaciones, avisar, corregir, edicion, enviar, motivo, router, salirDeEdicion, sesion, vaciar]);
 
   const cargando = estado === 'cargando' && insumos.length === 0;
 
   return (
     <div className="flex flex-col gap-5">
-      <EncabezadoPagina titulo="Cuaderno" descripcion="Anota lo que falta y mándalo todo junto." />
+      <EncabezadoPagina
+        titulo={edicion ? 'Corregir pedido' : 'Cuaderno'}
+        descripcion={
+          edicion
+            ? `Cambia lo que haga falta del pedido del ${formatoFecha(edicion.fecha)} y guárdalo.`
+            : 'Anota lo que falta y mándalo todo junto.'
+        }
+      />
+
+      {edicion && (
+        <div className="flex flex-wrap items-center gap-3 rounded-card border border-alerta-line bg-alerta-soft px-4 py-3">
+          <Pencil className="size-5 shrink-0 text-alerta" aria-hidden />
+          <p className="min-w-0 flex-1 text-sm font-medium text-alerta">
+            Pedido {edicion.folio} · tu cuaderno quedó guardado aparte
+          </p>
+          <Boton variante="secundario" tamano="sm" onClick={salirDeEdicion}>
+            <X className="size-4" aria-hidden />
+            Salir sin cambiar
+          </Boton>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <Boton
@@ -187,7 +228,8 @@ export function VistaCuaderno() {
           tamano="lg"
           onClick={() => setPestana('cuaderno')}
         >
-          Mi lista{total > 0 ? ` (${total})` : ''}
+          {edicion ? 'El pedido' : 'Mi lista'}
+          {total > 0 ? ` (${total})` : ''}
         </Boton>
       </div>
 
@@ -287,7 +329,7 @@ export function VistaCuaderno() {
           {total > 0 && (
             <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-10 md:bottom-4">
               <Boton tamano="lg" ancho onClick={() => setPestana('cuaderno')} className="shadow-raised">
-                Ver mi lista · {total} {pluralizar(total, 'cosa', 'cosas')}
+                {edicion ? 'Ver el pedido' : 'Ver mi lista'} · {total} {pluralizar(total, 'cosa', 'cosas')}
               </Boton>
             </div>
           )}
@@ -296,7 +338,7 @@ export function VistaCuaderno() {
         <PanelAnotaciones
           anotaciones={anotaciones}
           motivo={motivo}
-          alCambiarMotivo={setMotivo}
+          alCambiarMotivo={escribirMotivo}
           alCambiarCantidad={(insumoId, cantidad) => {
             const insumo = porId.get(insumoId);
             if (insumo) fijar(insumo, cantidad);
@@ -305,6 +347,7 @@ export function VistaCuaderno() {
           alEnviar={mandar}
           alVerCatalogo={() => setPestana('buscar')}
           enviando={enviando}
+          corrigiendo={edicion !== null}
         />
       )}
     </div>

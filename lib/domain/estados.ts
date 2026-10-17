@@ -98,3 +98,16 @@ const CANCELABLES: readonly EstadoPedido[] = ['pendiente', 'en revision', 'acept
 export function sePuedeCancelar(valor: EstadoPedido): boolean {
   return CANCELABLES.includes(valor);
 }
+
+/**
+ * Estados en los que cocina todavía puede corregir lo que pidió.
+ *
+ * Desde Aceptado ya no: compras autorizó esa lista concreta. Es la misma regla
+ * que valida el servidor; aquí se repite solo para no ofrecer un botón que el
+ * backend va a rechazar.
+ */
+const EDITABLES: readonly EstadoPedido[] = ['pendiente', 'en revision'];
+
+export function sePuedeEditar(valor: EstadoPedido): boolean {
+  return EDITABLES.includes(valor);
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { NotebookPen, Send, Trash2 } from 'lucide-react';
+import { Check, NotebookPen, Send, Trash2 } from 'lucide-react';
 import { Boton, BotonIcono } from '@/components/ui/boton';
 import { Area } from '@/components/ui/campo';
 import { Contador } from '@/components/ui/contador';
@@ -20,6 +20,8 @@ interface Props {
   alEnviar: () => Promise<void>;
   alVerCatalogo: () => void;
   enviando: boolean;
+  /** true cuando se está corrigiendo un pedido ya mandado. */
+  corrigiendo?: boolean;
 }
 
 export function PanelAnotaciones({
@@ -31,14 +33,19 @@ export function PanelAnotaciones({
   alEnviar,
   alVerCatalogo,
   enviando,
+  corrigiendo = false,
 }: Props) {
   const [confirmando, setConfirmando] = useState(false);
 
   if (anotaciones.length === 0) {
     return (
       <Vacio
-        titulo="El cuaderno está vacío"
-        descripcion="Busca lo que falta en la cocina y anota cuánto necesitas."
+        titulo={corrigiendo ? 'El pedido quedó sin nada' : 'El cuaderno está vacío'}
+        descripcion={
+          corrigiendo
+            ? 'Un pedido no puede quedar vacío. Agrega al menos una cosa, o cancela el pedido entero desde Mis pedidos.'
+            : 'Busca lo que falta en la cocina y anota cuánto necesitas.'
+        }
         icono={<NotebookPen className="size-10" aria-hidden />}
         accion={
           <Boton tamano="lg" onClick={alVerCatalogo}>
@@ -96,8 +103,8 @@ export function PanelAnotaciones({
       </Tarjeta>
 
       <Boton tamano="lg" ancho onClick={() => setConfirmando(true)} cargando={enviando}>
-        <Send className="size-5" aria-hidden />
-        Mandar el pedido
+        {corrigiendo ? <Check className="size-5" aria-hidden /> : <Send className="size-5" aria-hidden />}
+        {corrigiendo ? 'Guardar los cambios' : 'Mandar el pedido'}
       </Boton>
 
       <Confirmacion
@@ -107,9 +114,13 @@ export function PanelAnotaciones({
           setConfirmando(false);
           await alEnviar();
         }}
-        titulo="Mandar el pedido"
-        mensaje={`Se va a mandar la lista con ${anotaciones.length} ${pluralizar(anotaciones.length, 'cosa', 'cosas')}. Despues ya no la puedes cambiar.`}
-        textoConfirmar="Sí, mandar"
+        titulo={corrigiendo ? 'Guardar los cambios' : 'Mandar el pedido'}
+        mensaje={
+          corrigiendo
+            ? `El pedido queda con ${anotaciones.length} ${pluralizar(anotaciones.length, 'cosa', 'cosas')}. Compras va a ver la lista corregida.`
+            : `Se va a mandar la lista con ${anotaciones.length} ${pluralizar(anotaciones.length, 'cosa', 'cosas')}. Todavía la puedes corregir desde Mis pedidos, mientras compras no la apruebe.`
+        }
+        textoConfirmar={corrigiendo ? 'Sí, guardar' : 'Sí, mandar'}
         textoCancelar="Todavía no"
         procesando={enviando}
       />

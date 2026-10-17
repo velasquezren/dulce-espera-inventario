@@ -27,7 +27,7 @@ export function urlApi(ruta: string): string {
 }
 
 interface Opciones {
-  metodo?: 'GET' | 'POST' | 'PATCH';
+  metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT';
   cuerpo?: unknown;
   signal?: AbortSignal;
 }
