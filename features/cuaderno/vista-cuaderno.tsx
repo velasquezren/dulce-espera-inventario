@@ -114,8 +114,8 @@ export function VistaCuaderno() {
 
   const hayFrecuentes = frecuencia.size >= MINIMO_FRECUENTES;
 
-  // Sin elección explícita se abre en el atajo, que es lo que se usa a diario.
-  const canalActivo: FiltroCanal = canalElegido ?? (hayFrecuentes ? 'frecuentes' : 'todos');
+  // Se abre en Todo: quien escribe un producto tiene que encontrarlo sin cambiar de filtro.
+  const canalActivo: FiltroCanal = canalElegido ?? 'todos';
 
   const porCanal = useMemo(() => {
     const cuenta = new Map<CanalId, number>();
@@ -125,9 +125,11 @@ export function VistaCuaderno() {
 
   const resultados = useMemo(() => {
     const palabras = normalizar(consulta.trim()).split(/\s+/).filter(Boolean);
+    const escribiendo = palabras.length > 0;
     const coincide = ({ insumo, texto }: Entrada) => {
       if (canalActivo === 'frecuentes') {
-        if (!frecuencia.has(insumo.id)) return false;
+        // Al escribir se busca en todo el catálogo: lo nunca pedido también tiene que aparecer.
+        if (!escribiendo && !frecuencia.has(insumo.id)) return false;
       } else if (canalActivo !== 'todos' && insumo.canal !== canalActivo) {
         return false;
       }
@@ -135,8 +137,8 @@ export function VistaCuaderno() {
     };
 
     const encontrados = indice.filter(coincide);
-    if (canalActivo === 'frecuentes') {
-      // Primero lo que más se pide, no el orden alfabético.
+    if (canalActivo === 'frecuentes' || escribiendo) {
+      // Primero lo que más se pide; el resto conserva el orden del índice.
       encontrados.sort(
         (a, b) => (frecuencia.get(b.insumo.id) ?? 0) - (frecuencia.get(a.insumo.id) ?? 0),
       );
@@ -254,6 +256,9 @@ export function VistaCuaderno() {
           />
 
           <div className="flex gap-2 overflow-x-auto pb-1 sin-barra">
+            <Chip activo={canalActivo === 'todos'} alPulsar={() => setCanalActivo('todos')}>
+              Todo
+            </Chip>
             {hayFrecuentes && (
               <Chip
                 activo={canalActivo === 'frecuentes'}
@@ -263,9 +268,6 @@ export function VistaCuaderno() {
                 Lo que más pides
               </Chip>
             )}
-            <Chip activo={canalActivo === 'todos'} alPulsar={() => setCanalActivo('todos')}>
-              Todo
-            </Chip>
             {CANALES.map((canal) => (
               <Chip
                 key={canal.id}
